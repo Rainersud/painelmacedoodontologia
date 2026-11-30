@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compare, inWeek, perDayNeeded, rates, weekOf, weeklySuggestions } from './weeklyMeeting';
+import { compare, inWeek, perDayNeeded, planProgress, rates, stepsFromAction, weekOf, weeklySuggestions } from './weeklyMeeting';
 
 const target = { leads: 70, agendamentos: 35, comparecimentos: 14, vendas: 4, faturamento: 24000, ticket: 6000 };
 const goals = { agendamento: 50, comparecimento: 40, fechamento: 30 };
@@ -34,5 +34,14 @@ describe('reunião semanal', () => {
     const s = weeklySuggestions(last, target, goals);
     expect(s.length).toBeGreaterThan(0);
     expect(s.every(x => x.tone === 'good')).toBe(true);
+  });
+  it('quebra a ação em etapas', () => {
+    expect(stepsFromAction('Responder em 5 min, ligar antes do texto e dar dois horários; seguir a régua (Dia 1, 2 e 3).'))
+      .toEqual(['Responder em 5 min', 'Ligar antes do texto e dar dois horários', 'Seguir a régua (Dia 1, 2 e 3)']);
+  });
+  it('andamento do plano', () => {
+    expect(planProgress({ status: 'pendente', steps: [{ id: 'a', text: 'x', done: true }, { id: 'b', text: 'y', done: false }] })).toBe(50);
+    expect(planProgress({ status: 'concluido', steps: [] })).toBe(100);
+    expect(planProgress({ status: 'pendente', steps: [] })).toBe(0);
   });
 });

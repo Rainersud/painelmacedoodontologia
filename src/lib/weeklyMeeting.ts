@@ -56,6 +56,8 @@ export interface Suggestion {
   action: string;
   /** métrica do plano de ação */
   metric: MetricKey;
+  /** resultado esperado no fim da semana */
+  expected: string;
 }
 
 export type MetricKey = 'leads' | 'agendamento' | 'comparecimento' | 'fechamento' | 'ticket' | 'faturamento' | 'indicacoes' | 'equipe';
@@ -93,6 +95,7 @@ export function weeklySuggestions(last: FunnelWeek, target: FunnelWeek, goals: R
       why: `Foram ${base} ${noun} na semana.`
         + (vendas >= 0.5 ? ` Na meta, seriam cerca de ${Math.round(vendas)} venda(s) a mais (${brl(vendas * ticket)}).` : ''),
       action, metric, weight: vendas * ticket + 1,
+      expected: `${name} de ${fmtPct(real)} para ${fmtPct(meta)} até o fim da semana`,
     });
   };
 
@@ -114,6 +117,7 @@ export function weeklySuggestions(last: FunnelWeek, target: FunnelWeek, goals: R
       why: `Faltaram ${falta} leads; sem volume o resto do funil não fecha a meta.`,
       action: 'Revisar verba e criativos do tráfego e pedir indicação a cada paciente atendido (script de indicação no ASCENSION).',
       metric: 'leads', weight: falta * (goals.agendamento / 100) * comp * fech * ticket,
+      expected: `Chegar a ${target.leads} novos leads na semana`,
     });
   }
   if (last.vendas > 0 && target.ticket > 0 && last.ticket < target.ticket * 0.9) {
@@ -123,6 +127,7 @@ export function weeklySuggestions(last: FunnelWeek, target: FunnelWeek, goals: R
       why: `No ticket da meta, as ${last.vendas} venda(s) teriam rendido ${brl(last.vendas * (target.ticket - last.ticket))} a mais.`,
       action: 'Apresentar o plano completo de tratamento na avaliação antes das opções menores e mostrar o parcelamento.',
       metric: 'ticket', weight: last.vendas * (target.ticket - last.ticket),
+      expected: `Ticket médio de ${brl(target.ticket)} ou mais`,
     });
   }
 
@@ -135,6 +140,7 @@ export function weeklySuggestions(last: FunnelWeek, target: FunnelWeek, goals: R
       tone: 'good', title: `Meta de faturamento batida: ${brl(last.faturamento)}`,
       why: `A meta da semana era ${brl(target.faturamento)}.`,
       action: 'Repetir a rotina da semana passada e registrar o que funcionou para a equipe.', metric: 'faturamento',
+      expected: `Bater de novo a meta de ${brl(target.faturamento)}`,
     });
   }
   const best = ([
@@ -148,8 +154,33 @@ export function weeklySuggestions(last: FunnelWeek, target: FunnelWeek, goals: R
       tone: 'good', title: `${name} acima da meta: ${fmtPct(real)} (meta ${fmtPct(meta)})`,
       why: 'Esta etapa está funcionando.',
       action: `Manter o processo de ${name.toLowerCase()} e usar como exemplo no treinamento da equipe.`, metric,
+      expected: `${name} em ${fmtPct(meta)} ou mais`,
     });
   }
 
   return [...out.map(({ weight: _w, ...s }) => s), ...good];
 }
+
+// ------------------------------------------------------------------ plano de ação
+
+export interface StepLike { id: string; text: string; done: boolean }
+
+/** Quebra a ação sugerida em etapas para acompanhar ("a, b; c" → 3 etapas). */
+export function stepsFromAction(action: string): string[] {
+  return action
+    .replace(/\.$/, '')
+    .split(/;\s+|,\s+(?![^()]*\))/)
+    .map(t => t.trim())
+    .filter(Boolean)
+    .map(t => t.charAt(0).toUpperCase() + t.slice(1));
+}
+
+/** Andamento do plano (0 a 100): pelas etapas, ou pelo status quando não há etapas. */
+export function planProgress(p: { status: string; steps?: StepLike[] | null }): number {
+  if (p.status === 'concluido') return 100;
+  const steps = p.steps ?? [];
+  if (steps.length) return Math.round((steps.filter(s => s.done).length / steps.length) * 100);
+  return p.status === 'em_andamento' ? 50 : 0;
+}
+
+export const newStepId = () => Math.random().toString(36).slice(2, 10);

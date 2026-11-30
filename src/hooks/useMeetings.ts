@@ -24,8 +24,18 @@ export interface MeetingActionPlan {
   completion_date: string | null;
   status: string;
   related_metric: string | null;
+  /** como vai ser feito */
+  details?: string | null;
+  /** resultado esperado no fim da semana */
+  expected_result?: string | null;
+  /** etapas para acompanhar durante a semana */
+  steps?: PlanStep[];
   created_at: string;
 }
+
+export interface PlanStep { id: string; text: string; done: boolean; done_at?: string | null; done_by?: string | null }
+
+export interface MeetingActionUpdate { id: string; plan_id: string; content: string; created_by: string | null; created_at: string }
 
 export interface MeetingAnnotation {
   id: string;
@@ -145,7 +155,7 @@ export function useMeetingActionPlans(meetingId: string | undefined) {
   });
 
   const updatePlan = useMutation({
-    mutationFn: async ({ id, ...data }: { id: string; status?: string; completion_date?: string; description?: string; responsible?: string }) => {
+    mutationFn: async ({ id, ...data }: { id: string; status?: string; completion_date?: string | null; description?: string; responsible?: string; execution_date?: string | null; related_metric?: string | null; details?: string | null; expected_result?: string | null; steps?: PlanStep[] }) => {
       assertAdmin('as reuniões');
       const { error } = await supabase.from('meeting_action_plans' as any).update(data as any).eq('id', id);
       if (error) throw error;
@@ -170,7 +180,63 @@ export function useMeetingActionPlans(meetingId: string | undefined) {
     onError: (e) => toast.error(`Não foi possível remover plano. ${describeError(e)}`),
   });
 
-  return { plans: query.data || [], isLoading: query.isLoading, addPlan, updatePlan, deletePlan };
+  /** Etapa feita / desfeita: qualquer pessoa da equipe acompanha o plano. */
+  const toggleStep = useMutation({
+    mutationFn: async ({ planId, stepId, done }: { planId: string; stepId: string; done: boolean }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- função nova ainda fora dos tipos gerados
+      const { error } = await (supabase.rpc as any)('toggle_action_step', { p_plan: planId, p_step: stepId, p_done: done });
+      if (error) throw error;
+    },
+    onMutate: async ({ planId, stepId, done }) => {
+      const key = ['meeting-action-plans', meetingId];
+      await queryClient.cancelQueries({ queryKey: key });
+      queryClient.setQueryData<MeetingActionPlan[]>(key, old => (old ?? []).map(p => p.id !== planId ? p : {
+        ...p, steps: (p.steps ?? []).map(st => st.id === stepId ? { ...st, done } : st),
+      }));
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['meeting-action-plans', meetingId] }),
+    onError: (e) => toast.error(`Não foi possível marcar a etapa. ${describeError(e)}`),
+  });
+
+  return { plans: query.data || [], isLoading: query.isLoading, addPlan, updatePlan, deletePlan, toggleStep };
+}
+
+/** Atualizações ("como está indo") de um plano de ação durante a semana. */
+export function useActionUpdates(planIds: string[]) {
+  const queryClient = useQueryClient();
+  const key = ['meeting-action-updates', [...planIds].sort().join(',')];
+  const query = useQuery({
+    queryKey: key,
+    enabled: planIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('meeting_action_updates' as any)
+        .select('*')
+        .in('plan_id', planIds)
+        .order('created_at', { ascending: true });
+      if (error) throw error;
+      return (data || []) as unknown as MeetingActionUpdate[];
+    },
+  });
+  const addUpdate = useMutation({
+    mutationFn: async ({ planId, content }: { planId: string; content: string }) => {
+      const { data: auth } = await supabase.auth.getUser();
+      const { error } = await supabase.from('meeting_action_updates' as any)
+        .insert({ plan_id: planId, content, created_by: auth.user?.id } as any);
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meeting-action-updates'] }),
+    onError: (e) => toast.error(`Não foi possível registrar a atualização. ${describeError(e)}`),
+  });
+  const deleteUpdate = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('meeting_action_updates' as any).delete().eq('id', id);
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['meeting-action-updates'] }),
+    onError: (e) => toast.error(`Não foi possível apagar. ${describeError(e)}`),
+  });
+  return { updates: query.data || [], addUpdate, deleteUpdate };
 }
 
 export function useMeetingAnnotations(meetingId: string | undefined) {

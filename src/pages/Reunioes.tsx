@@ -45,7 +45,8 @@ const RATE_ROWS: { key: string; label: string }[] = [
 ];
 const PLAN_METRICS: MetricKey[] = ['leads', 'agendamento', 'comparecimento', 'fechamento', 'ticket', 'faturamento', 'indicacoes', 'equipe'];
 
-const fmt = (v: number, unit: 'count' | 'currency') => (unit === 'currency' ? formatCurrency(Math.round(v)) : String(Math.round(v)));
+const brl0 = (v: number) => `R$ ${Math.round(v).toLocaleString('pt-BR')}`;
+const fmt = (v: number, unit: 'count' | 'currency') => (unit === 'currency' ? brl0(v) : String(Math.round(v)));
 const pctNum = (s?: string) => (s ? parseFloat(s.replace('%', '').replace(',', '.')) || 0 : 0);
 const pctTxt = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 const byKey = (ms: PanelMetric[] | undefined, k: string) => ms?.find(m => m.key === k);
@@ -86,7 +87,11 @@ export default function Reunioes() {
     fechamento: pctNum(byKey(lastMs, 'vendas')?.rate?.targetDisplay),
   };
   const suggestions = useMemo(
-    () => (lastMs ? weeklySuggestions(funnelOf(lastMs, 'current'), funnelOf(lastMs, 'target'), goals) : []),
+    () => (lastMs ? weeklySuggestions(funnelOf(lastMs, 'current'), funnelOf(lastMs, 'target'), goals, {
+      agendamento: pctNum(byKey(lastMs, 'agendamentos')?.rate?.display),
+      comparecimento: pctNum(byKey(lastMs, 'comparecimentos')?.rate?.display),
+      fechamento: pctNum(byKey(lastMs, 'vendas')?.rate?.display),
+    }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lastMs],
   );
@@ -266,8 +271,8 @@ function LastWeekResult({ last, before, bonus, lastWeekStart }: {
     <>
       <div className="grid gap-3 sm:grid-cols-3">
         <Summary label="Metas batidas" value={`${hits} de ${rows.length}`} hint={hits === rows.length ? 'Semana completa' : `${rows.length - hits} ficaram abaixo`} />
-        <Summary label="Faturamento" value={formatCurrency(fat.cur)} hint={`${fat.pct}% da meta de ${formatCurrency(fat.target)}`} />
-        <Summary label="Contra a semana anterior" value={<Trend cur={fat.cur} prev={fat.prev} unit="currency" />} hint={`Antes: ${formatCurrency(fat.prev)}`} />
+        <Summary label="Faturamento" value={brl0(fat.cur)} hint={`${fat.pct}% da meta de ${brl0(fat.target)}`} />
+        <Summary label="Contra a semana anterior" value={<Trend cur={fat.cur} prev={fat.prev} unit="currency" />} hint={`Antes: ${brl0(fat.prev)}`} />
       </div>
 
       <div className="overflow-x-auto">
@@ -413,7 +418,7 @@ function WeekGoals({ metrics, bizDone, bizTotal, isPast }: { metrics?: PanelMetr
               ) : isPast ? (
                 <p className="text-xs text-warning-strong">Faltou {fmt(missing, unit)}</p>
               ) : (
-                <p className="text-xs"><span className="font-medium">Falta {fmt(missing, unit)}</span><span className="text-muted-foreground"> · {unit === 'currency' ? formatCurrency(Math.ceil(daily)) : Math.ceil(daily)} por dia</span></p>
+                <p className="text-xs"><span className="font-medium">Falta {fmt(missing, unit)}</span><span className="text-muted-foreground"> · {unit === 'currency' ? brl0(Math.ceil(daily)) : Math.ceil(daily)} por dia</span></p>
               )}
             </div>
           );

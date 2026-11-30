@@ -73,8 +73,9 @@ const brl = (v: number) => `R$ ${Math.round(v).toLocaleString('pt-BR')}`;
  * Sugestões para a semana atual a partir da semana passada: cada etapa do funil abaixo da
  * taxa meta vira uma ação, da que mais custou vendas para a que menos custou.
  */
-export function weeklySuggestions(last: FunnelWeek, target: FunnelWeek, goals: RateGoals): Suggestion[] {
-  const r = rates(last);
+export function weeklySuggestions(last: FunnelWeek, target: FunnelWeek, goals: RateGoals, actualRates?: RateGoals): Suggestion[] {
+  // taxas reais vindas do painel (mesma conta da tabela); sem elas, calcula pelo funil
+  const r = actualRates ?? rates(last);
   const comp = (r.comparecimento || goals.comparecimento) / 100;
   const fech = (r.fechamento || goals.fechamento) / 100;
   const ticket = last.ticket || target.ticket;
